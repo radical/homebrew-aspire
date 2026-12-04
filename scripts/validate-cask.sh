@@ -42,9 +42,14 @@ command -v brew >/dev/null || {
   exit 1
 }
 
-validation_ref="${HOMEBREW_VALIDATION_REF:-7.0.9}"
+validation_ref="${HOMEBREW_VALIDATION_REF:-7.0.19}"
+validation_core_ref="${HOMEBREW_VALIDATION_CORE_REF:-67023e986500ed5f3b26c86650a0aa4ce79e29cd}"
 [[ "${validation_ref}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ || "${validation_ref}" =~ ^[0-9a-fA-F]{40}$ ]] || {
   echo "Error: HOMEBREW_VALIDATION_REF must be a semantic version tag or 40-character commit SHA." >&2
+  exit 1
+}
+[[ "${validation_core_ref}" =~ ^[0-9a-fA-F]{40}$ ]] || {
+  echo "Error: HOMEBREW_VALIDATION_CORE_REF must be a 40-character commit SHA." >&2
   exit 1
 }
 source_repository="$(brew --repository)"
@@ -59,7 +64,8 @@ export XDG_CONFIG_HOME="${work}/home/.config"
 export NUGET_PACKAGES="${work}/nuget"
 mkdir -p "${HOME}"
 
-cleanup() {
+cleanup()
+{
   local status=$?
   trap - EXIT
   if [[ "${install_attempted}" == true ]]
@@ -86,13 +92,22 @@ trap 'exit 143' TERM
 git --no-pager clone --quiet --filter=blob:none \
   https://github.com/Homebrew/brew.git "${prefix}"
 git --no-pager -C "${prefix}" checkout --quiet --detach "${validation_ref}"
+core_repository="${prefix}/Library/Taps/homebrew/homebrew-core"
+core_remote="https://github.com/Homebrew/homebrew-core.git"
+mkdir -p "$(dirname "${core_repository}")"
+# Reuse runner objects, not its formula revision: core DSL must match brew.
 if [[ -d "${source_repository}/Library/Taps/homebrew/homebrew-core/.git" ]]
 then
-  mkdir -p "${prefix}/Library/Taps/homebrew"
-  git --no-pager clone --quiet --shared \
+  git --no-pager clone --quiet --shared --no-checkout \
     "${source_repository}/Library/Taps/homebrew/homebrew-core" \
-    "${prefix}/Library/Taps/homebrew/homebrew-core"
+    "${core_repository}"
+else
+  git --no-pager init --quiet "${core_repository}"
+  git --no-pager -C "${core_repository}" remote add origin "${core_remote}"
 fi
+git --no-pager -C "${core_repository}" fetch --quiet --depth=1 \
+  "${core_remote}" "${validation_core_ref}"
+git --no-pager -C "${core_repository}" checkout --quiet --detach "${validation_core_ref}"
 export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ANALYTICS=1 HOMEBREW_NO_INSTALL_FROM_API=1
 export HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1
 export HOMEBREW_TEMP="${work}/downloads" HOMEBREW_CACHE="${work}/cache"
@@ -105,10 +120,7 @@ actual_prefix="$("${brew_command}" --prefix)"
 }
 echo "Isolated Homebrew prefix: ${actual_prefix}"
 "${brew_command}" --version
-if [[ ! -d "${prefix}/Library/Taps/homebrew/homebrew-core/.git" ]]
-then
-  "${brew_command}" tap --force homebrew/core
-fi
+echo "Homebrew core revision: $(git --no-pager -C "${core_repository}" rev-parse HEAD)"
 
 tap_root="${prefix}/Library/Taps/validation/homebrew-aspire"
 # Reuse this checkout's history without creating a commit or updating the
@@ -138,7 +150,8 @@ done
 "${brew_command}" trust --tap validation/aspire
 
 failed=false
-run_check() {
+run_check()
+{
   local name="$1"
   shift
   echo "Checking ${name}..."

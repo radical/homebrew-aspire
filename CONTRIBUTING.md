@@ -22,7 +22,7 @@ and open the pull request in `microsoft/aspire`. Direct edits to
 ## Pull request validation
 
 The [validation workflow](.github/workflows/validate-tap.yml) checks the shipped
-cask on macOS Arm64 and Intel with Homebrew 7.0.9.
+cask on macOS Arm64 and Intel with Homebrew 7.0.19.
 It checks release-template consistency, syntax/style, archive checksums and
 online audit, then tests installation, notarization, scaffold/restore and cleanup.
 
@@ -36,6 +36,19 @@ bash scripts/validate-cask.sh
 
 Validation uses a temporary Homebrew prefix and does not replace an existing
 Aspire installation.
+
+The Homebrew version is pinned in the workflow and the validator's default;
+the core tap revision is pinned in the validator. Update these as a compatible
+pair and validate on both architectures. Runner core objects are reused when
+available, but the isolated tap always checks out the pinned revision before
+Homebrew loads formulae. Missing revisions are fetched from upstream.
+
+This makes validation reproducible rather than testing against the latest core.
+Newer core formulae can require APIs missing from older Homebrew versions (for
+example, `manifest_sha256` on `BottleSpecification`). To test a different pair
+locally, set `HOMEBREW_VALIDATION_REF` to a Homebrew tag or commit and
+`HOMEBREW_VALIDATION_CORE_REF` to a full core commit SHA. The validator logs the
+selected Homebrew version and core revision.
 
 ## Contributor License Agreement
 

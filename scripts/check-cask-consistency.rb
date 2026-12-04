@@ -76,8 +76,10 @@ if $PROGRAM_NAME == __FILE__
   unless CaskConsistency.matches?(expected, actual)
     warn "Release-template drift: #{cask_path} does not match microsoft/aspire v#{metadata.fetch("version")}."
     warn "Comparison ignores comments and layout, but preserves Ruby structure, strings and DSL arguments."
-    warn "Expected: #{CaskConsistency.tokens(expected).map(&:last).join(" ")}"
-    warn "Actual:   #{CaskConsistency.tokens(actual).map(&:last).join(" ")}"
+    expected_tokens = CaskConsistency.tokens(expected).map(&:last).join(" ")
+    actual_tokens = CaskConsistency.tokens(actual).map(&:last).join(" ")
+    warn "Expected: #{expected_tokens}"
+    warn "Actual:   #{actual_tokens}"
     exit 1
   end
   puts "Cask matches release template (ignoring comments and layout)."
